@@ -1,3 +1,4 @@
+import fs from "fs";
 import cloudinary from "cloudinary";
 import productModel from "../models/productModel.js";
 const addProduct = async (req, res) => {
@@ -70,6 +71,8 @@ const addProduct = async (req, res) => {
           } catch (uploadError) {
             console.error(`  ❌ Failed to upload image ${index + 1}:`, uploadError.message);
             throw new Error(`Failed to upload image ${index + 1}: ${uploadError.message}`);
+          } finally {
+            fs.unlink(item.path, () => {}); // remove the temp file
           }
         })
       );
@@ -288,6 +291,8 @@ const updateProduct = async (req, res) => {
             } catch (uploadError) {
               console.error(`  ❌ Failed to upload image ${index + 1}:`, uploadError.message);
               throw new Error(`Failed to upload image ${index + 1}: ${uploadError.message}`);
+            } finally {
+              fs.unlink(item.path, () => {}); // remove the temp file
             }
           })
         );

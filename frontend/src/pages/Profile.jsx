@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ShopContext } from "../context/ShopContext";
 import axios from "axios";
+import { orderStatusBadge, orderStatusLabel } from "../utils/orderStatus";
 import { toast } from "react-toastify";
 import Title from "../components/Title";
 
@@ -959,13 +960,8 @@ const Profile = () => {
                         {currency}
                         {order.amount.toFixed(2)}
                       </p>
-                      <span className={`inline-block px-2 py-1 text-xs font-medium rounded mt-1 ${
-                        order.status === "delivered" ? "bg-green-100 text-green-800" :
-                        order.status === "shipped" ? "bg-blue-100 text-blue-800" :
-                        order.status === "processing" ? "bg-yellow-100 text-yellow-800" :
-                        "bg-red-100 text-red-800"
-                      }`}>
-                        {order.status}
+                      <span className={`inline-block px-2 py-1 text-xs font-medium rounded mt-1 ${orderStatusBadge(order.status)}`}>
+                        {orderStatusLabel(order.status)}
                       </span>
                     </div>
                   </div>

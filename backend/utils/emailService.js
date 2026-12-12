@@ -1,5 +1,14 @@
 import nodemailer from "nodemailer";
 
+// Escape user-supplied text before putting it into an HTML email.
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 // Create reusable transporter
 const createTransporter = () => {
   // Use environment variables for email configuration
@@ -91,7 +100,7 @@ export const sendVerificationEmail = async (email, name, verificationToken) => {
             <h1 style="color: white; margin: 0; font-size: 28px;">Welcome to Tapestry!</h1>
           </div>
           <div style="background: #ffffff; padding: 30px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-            <p style="font-size: 16px; margin-bottom: 20px;">Hi ${name},</p>
+            <p style="font-size: 16px; margin-bottom: 20px;">Hi ${escapeHtml(name)},</p>
             <p style="font-size: 16px; margin-bottom: 20px;">
               Thank you for creating an account with Tapestry! Please verify your email address to complete your registration.
             </p>
@@ -167,7 +176,7 @@ export const sendContactNotificationEmail = async (contact) => {
     const mailOptions = {
       from: `"Tapestry Contact Form" <${process.env.EMAIL_USER}>`,
       to: adminEmail,
-      subject: `New Contact Form Submission: ${contact.subject || "General Inquiry"}`,
+      subject: `New Contact Form Submission: ${String(contact.subject || "General Inquiry").replace(/[\r\n]+/g, " ").slice(0, 150)}`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -179,12 +188,12 @@ export const sendContactNotificationEmail = async (contact) => {
             <h1 style="color: white; margin: 0;">New Contact Form Submission</h1>
           </div>
           <div style="background: #ffffff; padding: 30px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-            <p><strong>Name:</strong> ${contact.name}</p>
-            <p><strong>Email:</strong> <a href="mailto:${contact.email}">${contact.email}</a></p>
-            <p><strong>Subject:</strong> ${contact.subject || "General Inquiry"}</p>
+            <p><strong>Name:</strong> ${escapeHtml(contact.name)}</p>
+            <p><strong>Email:</strong> <a href="mailto:${escapeHtml(encodeURIComponent(contact.email || ""))}">${escapeHtml(contact.email)}</a></p>
+            <p><strong>Subject:</strong> ${escapeHtml(contact.subject || "General Inquiry")}</p>
             <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;">
             <p><strong>Message:</strong></p>
-            <div style="background: #f3f4f6; padding: 15px; border-radius: 6px; white-space: pre-wrap;">${contact.message}</div>
+            <div style="background: #f3f4f6; padding: 15px; border-radius: 6px; white-space: pre-wrap;">${escapeHtml(contact.message)}</div>
             <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;">
             <p style="font-size: 12px; color: #9ca3af;">
               Submitted: ${new Date(contact.createdAt).toLocaleString()}
@@ -247,7 +256,7 @@ export const sendPriceRequestNotificationEmail = async (priceRequest) => {
     const itemsList = (priceRequest.items || [])
       .map((i) => {
         const name = i.productId?.name || "Product";
-        return `• ${name} (Qty: ${i.quantity || 1}, Size: ${i.size || "—"})`;
+        return `• ${escapeHtml(name)} (Qty: ${escapeHtml(i.quantity || 1)}, Size: ${escapeHtml(i.size || "—")})`;
       })
       .join("<br>");
 
@@ -264,8 +273,8 @@ export const sendPriceRequestNotificationEmail = async (priceRequest) => {
             <h1 style="color: white; margin: 0; font-size: 22px;">New Price Approval Request</h1>
           </div>
           <div style="background: #fff; padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-            <p><strong>Customer:</strong> ${userName}</p>
-            <p><strong>Email:</strong> <a href="mailto:${userEmail}">${userEmail}</a></p>
+            <p><strong>Customer:</strong> ${escapeHtml(userName)}</p>
+            <p><strong>Email:</strong> <a href="mailto:${escapeHtml(encodeURIComponent(userEmail))}">${escapeHtml(userEmail)}</a></p>
             <p><strong>Request ID:</strong> ${priceRequest._id}</p>
             <p><strong>Items requested:</strong></p>
             <div style="background: #f3f4f6; padding: 12px; border-radius: 6px; margin: 8px 0;">${itemsList || "—"}</div>
@@ -296,7 +305,6 @@ export const sendChatMessageNotificationEmail = async ({ userName, userEmail, co
       return { success: false };
     }
 
-    const escapeHtml = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const safeContent = escapeHtml((content || "").slice(0, 500));
     const displayName = escapeHtml(userName || "A customer");
     const safeEmail = escapeHtml(userEmail || "");
@@ -315,7 +323,7 @@ export const sendChatMessageNotificationEmail = async ({ userName, userEmail, co
           </div>
           <div style="background: #fff; padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
             <p><strong>From:</strong> ${displayName}</p>
-            <p><strong>Email:</strong> <a href="mailto:${userEmail || ""}">${safeEmail || "—"}</a></p>
+            <p><strong>Email:</strong> <a href="mailto:${escapeHtml(encodeURIComponent(userEmail || ""))}">${safeEmail || "—"}</a></p>
             <p><strong>Message:</strong></p>
             <div style="background: #f3f4f6; padding: 12px; border-radius: 6px; white-space: pre-wrap;">${safeContent}</div>
             <p style="font-size: 12px; color: #6b7280;">${new Date().toLocaleString()} · Chat ID: ${chatId}</p>
@@ -364,7 +372,7 @@ export const sendPasswordResetEmail = async (email, name, resetToken) => {
             <h1 style="color: white; margin: 0;">Password Reset Request</h1>
           </div>
           <div style="background: #ffffff; padding: 30px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-            <p>Hi ${name},</p>
+            <p>Hi ${escapeHtml(name)},</p>
             <p>You requested to reset your password. Click the button below to reset it:</p>
             <div style="text-align: center; margin: 30px 0;">
               <a href="${resetUrl}" style="display: inline-block; background: #D97706; color: white; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: bold;">

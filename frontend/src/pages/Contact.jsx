@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import axios from "axios";
 import { ShopContext } from "../context/ShopContext";
 import { CONTACT_IMAGE, CONTACT_PLACEHOLDER } from "../utils/icons.jsx";
+import { track } from "../utils/analytics";
 
 const Contact = () => {
   const { backendUrl, token } = useContext(ShopContext);
@@ -57,6 +58,7 @@ const Contact = () => {
       console.log("📥 Response received:", response.data);
 
       if (response.data.success) {
+        track("contact", { method: "contact_form" });
         toast.success(response.data.message || "Thank you for contacting us! We'll get back to you within 24–48 hours.");
         setForm({ name: "", email: "", subject: "", message: "" });
       } else {
@@ -97,7 +99,9 @@ const Contact = () => {
           <div className="space-y-8">
             <img
               src={CONTACT_IMAGE}
-              alt="Contact Tapestry"
+              loading="lazy"
+              decoding="async"
+              alt="Contact JSK Handloom"
               className="w-full rounded-2xl shadow-lg object-cover aspect-[4/3] lg:aspect-[3/4] lg:max-h-[480px]"
               onError={(e) => {
                 e.target.onerror = null;

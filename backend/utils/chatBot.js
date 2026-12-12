@@ -38,7 +38,7 @@ const intents = [
   },
   {
     keywords: ["return", "exchange", "refund", "cancel"],
-    reply: "Currently we don’t offer returns or refunds. If you have a concern about your order, please message us and we’ll try to help.",
+    reply: "We offer exchanges only—no returns or refunds. If something isn’t right, message us within 7 days of delivery and we’ll help you swap it for another design or size. See our Terms & Conditions for details.",
   },
   {
     keywords: ["order status", "my order", "track", "where is my order"],

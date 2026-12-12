@@ -44,7 +44,10 @@ export const MenuIcon = ({ className = "w-6 h-6" }) => (
 
 // Logo component - supports both image and text
 // Set VITE_LOGO_URL in .env to use an image logo, or leave empty for text logo
-const LOGO_URL = import.meta.env.VITE_LOGO_URL || "/images/logo.png";
+const LOGO_URL =
+  !import.meta.env.VITE_LOGO_URL || import.meta.env.VITE_LOGO_URL === "/images/logo.png"
+    ? "/images/logo.webp"
+    : import.meta.env.VITE_LOGO_URL;
 
 export const Logo = ({ className = "w-24 sm:w-28 md:w-32 lg:w-36 h-auto max-h-10 sm:max-h-none" }) => {
   const [imgError, setImgError] = useState(false);
@@ -61,7 +64,9 @@ export const Logo = ({ className = "w-24 sm:w-28 md:w-32 lg:w-36 h-auto max-h-10
   return (
     <img 
       src={LOGO_URL} 
-      alt="JSK Handloom" 
+      alt="JSK Handloom – Jai Sri Krishna Handloom House"
+      width="568"
+      height="260"
       className={className}
       onError={() => setImgError(true)}
     />
@@ -86,8 +91,12 @@ export const PLACEHOLDER_IMAGE = "data:image/svg+xml," + encodeURIComponent(`
 // (muselot.in, 404), which overrode the local image and showed the placeholder.
 // Hardcoding the local bundled image makes the hero robust regardless of that env var.
 export const HERO_IMAGE = "/images/hero_home.jpg";
-export const ABOUT_IMAGE = import.meta.env.VITE_ABOUT_IMG_URL || "/images/about_img.png";
-export const CONTACT_IMAGE = import.meta.env.VITE_CONTACT_IMG_URL || "/images/contact_img.png";
+// The local PNGs were replaced by much smaller WebP files. If a deployment
+// still has an env var pointing at an old local PNG, use the WebP instead.
+const localImage = (envValue, fallback) =>
+  !envValue || /^\/images\/(about_img|contact_img|hero_img|logo)\.png$/.test(envValue) ? fallback : envValue;
+export const ABOUT_IMAGE = localImage(import.meta.env.VITE_ABOUT_IMG_URL, "/images/about_img.webp");
+export const CONTACT_IMAGE = localImage(import.meta.env.VITE_CONTACT_IMG_URL, "/images/contact_img.webp");
 
 // Fallback placeholders if images don't load
 export const HERO_PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(`

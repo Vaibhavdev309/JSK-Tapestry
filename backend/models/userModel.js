@@ -30,6 +30,8 @@ const userSchema = new mongoose.Schema(
     // Password reset fields
     passwordResetToken: { type: String, required: false },
     passwordResetExpires: { type: Date, required: false },
+    // Login tokens issued before this time are rejected (forced sign-out).
+    sessionsValidAfter: { type: Date, required: false },
   },
   { minimize: false }
 );

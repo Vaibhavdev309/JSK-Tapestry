@@ -70,3 +70,6 @@ coverage/
 # Project specific
 # Keep .env.example files (they're templates)
 !.env.example
+
+# Competitive programming helper files
+.cph/

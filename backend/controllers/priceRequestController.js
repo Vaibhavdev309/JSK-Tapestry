@@ -1,4 +1,6 @@
+import mongoose from "mongoose";
 import PriceRequest from "../models/PriceRequest.js";
+import productModel from "../models/productModel.js";
 import userModel from "../models/userModel.js";
 import { sendPriceRequestNotificationEmail } from "../utils/emailService.js";
 
@@ -17,14 +19,34 @@ export const createPriceRequest = async (req, res) => {
     }
 
     const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
+      return res.status(400).json({ success: false, message: "Your cart is empty" });
+    }
+    const cleanItems = [];
+    for (const item of items) {
+      const quantity = Number(item?.quantity);
+      if (!mongoose.isValidObjectId(item?.productId) || !Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ success: false, message: "Invalid item in cart" });
+      }
+      cleanItems.push({
+        productId: item.productId,
+        quantity,
+        size: typeof item.size === "string" ? item.size.slice(0, 50) : "",
+      });
+    }
+    const productCount = await productModel.countDocuments({
+      _id: { $in: [...new Set(cleanItems.map((i) => String(i.productId)))] },
+    });
+    if (productCount !== new Set(cleanItems.map((i) => String(i.productId))).size) {
+      return res.status(400).json({
+        success: false,
+        message: "Some products in your cart are no longer available",
+      });
+    }
 
     const priceRequest = new PriceRequest({
       userId: req.body.userId,
-      items: items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-        size: item.size, // Add size to the schema
-      })),
+      items: cleanItems,
     });
 
     await priceRequest.save();
@@ -84,12 +106,16 @@ export const getCurrentRequest = async (req, res) => {
 export const getRequest = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(404).json({ success: false, message: "Price request not found" });
+    }
 
     const priceRequest = await PriceRequest.findById(id)
       .populate("items.productId")
       .populate("userId", "name email");
 
-    if (!priceRequest) {
+    // Users may only read their own requests.
+    if (!priceRequest || String(priceRequest.userId?._id ?? priceRequest.userId) !== String(req.body.userId)) {
       return res.status(404).json({
         success: false,
         message: "Price request not found",
@@ -141,10 +167,16 @@ export const deleteRequest = async (req, res) => {
       });
     }
     console.log(request.userId.toString(), req.body.userId);
-    if (request.userId.toString() !== req.body.userId && !req.isAdmin) {
+    if (request.userId.toString() !== String(req.body.userId)) {
       return res.status(403).json({
         success: false,
         message: "Unauthorized to delete this request",
+      });
+    }
+    if (request.status === "completed") {
+      return res.status(400).json({
+        success: false,
+        message: "This request already has an order and cannot be deleted",
       });
     }
 
@@ -212,17 +244,22 @@ export const approveRequest = async (req, res) => {
       });
     }
 
-    // Update prices for each item
-    priceRequest.items = priceRequest.items.map((item) => ({
+    // Every item needs a positive price, rounded to paise.
+    const priced = priceRequest.items.map((item) => ({
       ...item.toObject(),
-      price: prices[item.productId.toString()],
+      price: Math.round(Number(prices[item.productId.toString()]) * 100) / 100,
     }));
+    if (priced.some((item) => !Number.isFinite(item.price) || item.price <= 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a price greater than 0 for every item",
+      });
+    }
+    priceRequest.items = priced;
 
-    // Calculate total amount
-    priceRequest.totalAmount = priceRequest.items.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0
-    );
+    // Calculate total amount (in paise first to avoid floating point drift)
+    priceRequest.totalAmount =
+      priced.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
 
     priceRequest.status = "approved";
     await priceRequest.save();

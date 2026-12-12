@@ -9,6 +9,16 @@ const Add = ({ token }) => {
   const [image2, setImage2] = useState(false);
   const [image3, setImage3] = useState(false);
   const [image4, setImage4] = useState(false);
+  const images = [image1, image2, image3, image4];
+  const imageSetters = [setImage1, setImage2, setImage3, setImage4];
+
+  // One preview URL per selected file, revoked when it changes (no leaks).
+  const [previews, setPreviews] = useState([null, null, null, null]);
+  useEffect(() => {
+    const urls = images.map((file) => (file ? URL.createObjectURL(file) : null));
+    setPreviews(urls);
+    return () => urls.forEach((url) => url && URL.revokeObjectURL(url));
+  }, [image1, image2, image3, image4]);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -218,16 +228,13 @@ const Add = ({ token }) => {
               >
                 <img
                   className="w-full h-full object-cover rounded-lg"
-                  src={
-                    eval(`image${num}`)
-                      ? URL.createObjectURL(eval(`image${num}`))
-                      : UPLOAD_AREA_DATA_URI
-                  }
+                  src={previews[num - 1] || UPLOAD_AREA_DATA_URI}
                   alt={`Preview ${num}`}
                 />
                 <input
-                  onChange={(e) => eval(`setImage${num}(e.target.files[0])`)}
+                  onChange={(e) => imageSetters[num - 1](e.target.files[0] || false)}
                   type="file"
+                  accept="image/*"
                   id={`image${num}`}
                   className="hidden"
                 />

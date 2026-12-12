@@ -2,6 +2,9 @@ import React, { useContext, useEffect, useState, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { ShopContext } from "../context/ShopContext";
 import ProductItem from "../components/ProductItem";
+import { productImage } from "../utils/image";
+import { applySEO, productSeo } from "../utils/seo";
+import { toItem, track } from "../utils/analytics";
 
 const PLACEHOLDER_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect fill="#e7e5e4" width="400" height="400"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#a8a29e" font-size="14" font-family="system-ui">No image</text></svg>');
 
@@ -103,10 +106,13 @@ const CategoryProducts = () => {
     }
   }, [mainImage, isMobile]);
 
-  // Debug: Log mainImage changes
+  // Same product as /collection/:id, so point search engines at that URL.
   useEffect(() => {
-    console.log("🖼️ mainImage state changed:", mainImage);
-  }, [mainImage]);
+    if (selectedProduct?._id && selectedProduct._id === productId) {
+      applySEO(productSeo(selectedProduct, productImage(selectedProduct.image?.[0], "card")));
+      track("view_item", { currency: "INR", items: [toItem(selectedProduct)] });
+    }
+  }, [selectedProduct?._id, productId]);
 
   const handleVariantSelect = (id) => {
     navigate(`/collection/${category}/${subCategory}/${id}`);
@@ -259,7 +265,7 @@ const CategoryProducts = () => {
                                   : "border-stone-200 hover:border-amber-300"
                               }`}
                             >
-                              <img src={img} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
+                              <img src={productImage(img, "thumb")} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
                             </button>
                           );
                         })}
@@ -282,16 +288,12 @@ const CategoryProducts = () => {
                       >
                         <img
                           key={mainImage || selectedProduct.image?.[0]}
-                          src={mainImage || selectedProduct.image?.[0] || PLACEHOLDER_IMG}
+                          src={productImage(mainImage || selectedProduct.image?.[0], "full") || PLACEHOLDER_IMG}
                           alt={selectedProduct.name}
                           className="w-full h-full object-contain select-none transition-opacity duration-200"
                           draggable={false}
-                          onLoad={() => {
-                            const currentImg = mainImage || selectedProduct.image?.[0];
-                            console.log("✅ Image loaded successfully:", currentImg);
-                          }}
-                          onError={(e) => { 
-                            console.error("❌ Image failed to load:", mainImage || selectedProduct.image?.[0]);
+                          {...{ fetchpriority: "high" }}
+                          onError={(e) => {
                             e.target.onerror = null; 
                             e.target.src = PLACEHOLDER_IMG; 
                           }}
@@ -313,7 +315,7 @@ const CategoryProducts = () => {
                                 top: `${top}px`,
                                 width: LENS_SIZE,
                                 height: LENS_SIZE,
-                                backgroundImage: `url(${currentImg})`,
+                                backgroundImage: `url(${productImage(currentImg, "full")})`,
                                 backgroundSize: `${w * 2}px ${h * 2}px`,
                                 backgroundPosition: `${LENS_SIZE / 2 - magnifierPosition.x * 2}px ${LENS_SIZE / 2 - magnifierPosition.y * 2}px`,
                               }}
@@ -327,7 +329,7 @@ const CategoryProducts = () => {
                           </div>
                         )}
                         {!isMobile && showMagnifier && (
-                          <div className="absolute bottom-3 right-3 rounded-lg bg-black/50 text-white/90 px-2.5 py-1.5 text-xs font-medium">2.5× zoom</div>
+                          <div className="absolute bottom-3 right-3 rounded-lg bg-black/50 text-white/90 px-2.5 py-1.5 text-xs font-medium">2× zoom</div>
                         )}
                       </div>
                       {/* Desktop: Amazon-style zoom panel on the right */}
@@ -343,7 +345,7 @@ const CategoryProducts = () => {
                           <div
                             className="absolute left-full ml-4 top-0 w-[400px] h-[500px] rounded-lg overflow-hidden border border-stone-200 bg-white shadow-2xl pointer-events-none z-20 hidden xl:block"
                             style={{
-                              backgroundImage: `url(${currentImg})`,
+                              backgroundImage: `url(${productImage(currentImg, "full")})`,
                               backgroundSize: `${w * zoomFactor}px ${h * zoomFactor}px`,
                               backgroundPosition: `${zoomPanelSize / 2 - magnifierPosition.x * zoomFactor}px ${zoomPanelSize / 2 - magnifierPosition.y * zoomFactor}px`,
                               backgroundRepeat: "no-repeat",
@@ -378,7 +380,7 @@ const CategoryProducts = () => {
                                     : "border-stone-200 hover:border-amber-300"
                                 }`}
                               >
-                                <img src={img} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
+                                <img src={productImage(img, "thumb")} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
                               </button>
                             );
                           })}
@@ -412,7 +414,7 @@ const CategoryProducts = () => {
                     </button>
                     <img
                       key={mainImage || selectedProduct.image?.[0]}
-                      src={mainImage || selectedProduct.image?.[0] || PLACEHOLDER_IMG}
+                      src={productImage(mainImage || selectedProduct.image?.[0], "full") || PLACEHOLDER_IMG}
                       alt={selectedProduct.name}
                       className="relative z-10 max-w-full max-h-[85vh] w-auto h-auto object-contain rounded-lg"
                       onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }}
@@ -452,7 +454,7 @@ const CategoryProducts = () => {
                   <ul className="space-y-2.5 text-sm text-stone-600">
                     <li className="flex items-center gap-2.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" /> 100% pure silk, handpicked for quality</li>
                     <li className="flex items-center gap-2.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" /> Cash on delivery available</li>
-                    <li className="flex items-center gap-2.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" /> Easy 7-day return & exchange</li>
+                    <li className="flex items-center gap-2.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" /> Easy 7-day exchange (no returns or refunds)</li>
                   </ul>
                 </div>
               </div>

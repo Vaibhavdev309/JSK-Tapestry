@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { backendUrl } from "../App";
 import io from "socket.io-client";
+import { toast } from "react-toastify";
 import { useAdminContext } from "../Context/AdminContext";
 
-const Chat = ({ token, isAdmin }) => {
+const Chat = ({ token }) => {
   const { refreshCounts } = useAdminContext();
   const [chats, setChats] = useState([]);
   const [selectedChat, setSelectedChat] = useState(null);
@@ -13,7 +14,8 @@ const Chat = ({ token, isAdmin }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [unreadCounts, setUnreadCounts] = useState({});
-  const [isTyping, setIsTyping] = useState(false);
+  // Chat id of the customer currently typing, or null.
+  const [typingChatId, setTypingChatId] = useState(null);
   const [typingTimeout, setTypingTimeout] = useState(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const messagesEndRef = useRef(null);
@@ -25,30 +27,26 @@ const Chat = ({ token, isAdmin }) => {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Initialize Socket.IO connection dynamically using backendUrl
+  // The socket logs in with the admin token; the server puts it in the admin room.
+  const [socketReady, setSocketReady] = useState(0);
   useEffect(() => {
-    if (!backendUrl) return;
-    
-    // Disconnect existing socket if backendUrl changes
-    if (socketRef.current) {
-      socketRef.current.disconnect();
-    }
-
-    // Create new socket connection with the correct backend URL
-    const socket = io(backendUrl);
+    if (!backendUrl || !token) return;
+    const socket = io(backendUrl, { auth: { token } });
     socketRef.current = socket;
-
-    socket.emit("setup", { _id: "admin" });
-    socket.on("connect", () => console.log("Admin socket connected to:", backendUrl));
-    socket.on("disconnect", () => console.log("Admin socket disconnected"));
+    socket.on("connect", () => setSocketReady((n) => n + 1));
 
     return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [backendUrl]);
+  }, [token]);
+
+  // (Re)join the open chat's room on select and after reconnects.
+  useEffect(() => {
+    if (selectedChat?._id && socketRef.current?.connected) {
+      socketRef.current.emit("join chat", String(selectedChat._id));
+    }
+  }, [selectedChat, socketReady]);
 
   useEffect(() => {
     if (!token) return;
@@ -70,7 +68,7 @@ const Chat = ({ token, isAdmin }) => {
         if (msg?.sender === "user") {
           axios.post(
             `${backendUrl}/api/message/mark-read`,
-            { chatId: msgChatId, isAdmin: true },
+            { chatId: msgChatId },
             { headers: { token } }
           ).then(() => {
             setUnreadCounts((prev) => ({ ...prev, [String(msgChatId)]: 0 }));
@@ -81,7 +79,7 @@ const Chat = ({ token, isAdmin }) => {
       }
     });
     return () => socket.off("message received");
-  }, [selectedChat, token, backendUrl]);
+  }, [selectedChat, token, socketReady]);
 
   useEffect(() => {
     if (!socketRef.current) return;
@@ -100,19 +98,23 @@ const Chat = ({ token, isAdmin }) => {
       }
     });
     return () => socket.off("unread update");
-  }, [selectedChat]);
+  }, [selectedChat, socketReady]);
 
   useEffect(() => {
     if (!socketRef.current) return;
     const socket = socketRef.current;
     
-    socket.on("typing", () => setIsTyping(true));
-    socket.on("stop typing", () => setIsTyping(false));
+    socket.on("typing", (data) => data?.chatId && setTypingChatId(String(data.chatId)));
+    socket.on("stop typing", (data) =>
+      setTypingChatId((current) => (current === String(data?.chatId) ? null : current))
+    );
     return () => {
       socket.off("typing");
       socket.off("stop typing");
     };
-  }, []);
+  }, [socketReady]);
+
+  const isTyping = Boolean(selectedChat && typingChatId === String(selectedChat._id));
 
   useEffect(() => {
     if (selectedChat) {
@@ -135,15 +137,19 @@ const Chat = ({ token, isAdmin }) => {
       });
       if (response.data.success) {
         setChats(response.data.chats);
+        // Fetch all unread counts in parallel; one failure doesn't drop the rest.
+        const results = await Promise.allSettled(
+          response.data.chats.map((chat) =>
+            axios.get(`${backendUrl}/api/message/unread/${chat._id}`, {
+              headers: { token },
+            })
+          )
+        );
         const counts = {};
-        for (const chat of response.data.chats) {
-          const cid = String(chat._id);
-          const unreadResponse = await axios.get(
-            `${backendUrl}/api/message/unread/${cid}`,
-            { headers: { token } }
-          );
-          counts[cid] = unreadResponse.data.count ?? 0;
-        }
+        response.data.chats.forEach((chat, i) => {
+          const r = results[i];
+          counts[String(chat._id)] = r.status === "fulfilled" ? r.value.data.count ?? 0 : 0;
+        });
         setUnreadCounts(counts);
       }
     } catch (error) {
@@ -158,12 +164,9 @@ const Chat = ({ token, isAdmin }) => {
       });
       if (response.data.success) {
         setMessages(response.data.messages);
-        if (socketRef.current) {
-          socketRef.current.emit("join chat", String(chatId));
-        }
         await axios.post(
           `${backendUrl}/api/message/mark-read`,
-          { chatId, isAdmin: true },
+          { chatId },
           { headers: { token } }
         );
         setUnreadCounts((prev) => ({ ...prev, [String(chatId)]: 0 }));
@@ -202,7 +205,7 @@ const Chat = ({ token, isAdmin }) => {
     e.preventDefault();
     try {
       const response = await axios.get(
-        backendUrl + `/api/chat/searchuser?search=${searchQuery}`,
+        backendUrl + `/api/chat/searchuser?search=${encodeURIComponent(searchQuery)}`,
         { headers: { token } }
       );
       if (response.data.success) {
@@ -229,38 +232,48 @@ const Chat = ({ token, isAdmin }) => {
     }
   };
 
+  const [sending, setSending] = useState(false);
   const sendMessage = async () => {
-    if (!newMessage.trim()) return;
+    if (!newMessage.trim() || !selectedChat || sending) return;
+    const chatId = selectedChat._id;
+    setSending(true);
     try {
       const response = await axios.post(
         backendUrl + "/api/message/send",
         {
-          chatId: selectedChat._id,
+          chatId,
           content: newMessage,
-          isAdmin: true,
         },
         { headers: { token } }
       );
       if (response.data.success) {
-        setMessages((prev) => [...prev, response.data.message]);
+        // The server also broadcasts it over the socket; skip duplicates.
+        const msg = response.data.message;
+        setMessages((prev) =>
+          prev.some((m) => String(m._id) === String(msg._id)) ? prev : [...prev, msg]
+        );
         setNewMessage("");
         if (socketRef.current) {
-          socketRef.current.emit("new Message", response.data);
-          socketRef.current.emit("stop typing", String(selectedChat._id));
+          socketRef.current.emit("stop typing", String(chatId));
         }
         scrollToBottom();
+      } else {
+        toast.error(response.data.message || "Message not sent");
       }
     } catch (error) {
-      console.error("Error sending message:", error);
+      toast.error(error.response?.data?.message || "Message not sent");
+    } finally {
+      setSending(false);
     }
   };
 
   const typingHandler = (e) => {
     setNewMessage(e.target.value);
     if (!socketRef.current || !selectedChat?._id) return;
+    const chatId = String(selectedChat._id);
 
     if (!typingTimeout) {
-      socketRef.current.emit("typing", String(selectedChat._id));
+      socketRef.current.emit("typing", chatId);
     }
 
     if (typingTimeout) clearTimeout(typingTimeout);
@@ -268,7 +281,7 @@ const Chat = ({ token, isAdmin }) => {
     setTypingTimeout(
       setTimeout(() => {
         if (socketRef.current) {
-          socketRef.current.emit("stop typing", String(selectedChat._id));
+          socketRef.current.emit("stop typing", chatId);
         }
         setTypingTimeout(null);
       }, 2000)

@@ -20,11 +20,16 @@ import ScrollToTop from "./components/ScrollToTop";
 import { ToastContainer } from "react-toastify";
 import Chat from "./pages/Chat";
 import CategoryProducts from "./components/CategoryProducts";
+import RouteMeta from "./components/RouteMeta";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
+import NotFound from "./pages/NotFound";
 
 const App = () => {
   return (
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden px-4 sm:px-6 md:px-8 lg:px-10">
       <ScrollToTop />
+      <RouteMeta />
       <Chat />
       <ToastContainer
         position="bottom-right"
@@ -55,13 +60,12 @@ const App = () => {
                   <Route path="/place-order/:priceRequestId" element={<PlaceOrder />} />
                   <Route path="/collection/:productId" element={<Product />} />
                   <Route
-                    path="/collection/:category/:subCategory"
-                    element={<CategoryProducts />}
-                  />
-                  <Route
                     path="/collection/:category/:subCategory/:productId?"
                     element={<CategoryProducts />}
                   />
+                  <Route path="/privacy-policy" element={<Privacy />} />
+                  <Route path="/terms" element={<Terms />} />
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
       <Footer />
     </div>

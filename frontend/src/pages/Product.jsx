@@ -2,6 +2,9 @@ import React, { useContext, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ShopContext } from "../context/ShopContext";
 import RelatedProduct from "../components/RelatedProduct";
+import { productImage } from "../utils/image";
+import { applySEO, productSeo } from "../utils/seo";
+import { toItem, track } from "../utils/analytics";
 
 const PLACEHOLDER_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect fill="#e7e5e4" width="400" height="400"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#a8a29e" font-size="14" font-family="system-ui">No image</text></svg>');
 
@@ -20,6 +23,16 @@ const Product = () => {
       setProductData(undefined);
     }
   }, [productId, products]);
+
+  // Product title/description/image for search engines, and a view_item event.
+  useEffect(() => {
+    if (productData) {
+      applySEO(productSeo(productData, productImage(productData.image?.[0], "card")));
+      track("view_item", { currency: "INR", items: [toItem(productData)] });
+    } else if (productData === undefined) {
+      applySEO({ title: "Product not found | JSK Handloom", noindex: true });
+    }
+  }, [productData?._id, productData === undefined]);
 
   if (productData === null) {
     return (
@@ -77,15 +90,16 @@ const Product = () => {
                   (image || productData.image?.[0]) === item ? "border-amber-500 ring-2 ring-amber-200" : "border-stone-200 hover:border-amber-300"
                 }`}
               >
-                <img src={item} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
+                <img src={productImage(item, "thumb")} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }} />
               </button>
             ))}
           </div>
           <div className="flex-1 aspect-square sm:aspect-auto sm:min-h-[340px] md:min-h-[400px] rounded-xl sm:rounded-2xl overflow-hidden bg-stone-100 border border-stone-100">
             <img
               className="w-full h-full object-cover"
-              src={mainImg}
+              src={productImage(mainImg, "full")}
               alt={productData.name}
+              {...{ fetchpriority: "high" }}
               onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }}
             />
           </div>

@@ -3,11 +3,13 @@ import { ShopContext } from "../context/ShopContext";
 import axios from "axios";
 import Title from "../components/Title";
 import { toast } from "react-toastify";
+import { orderStatusDot, orderStatusLabel } from "../utils/orderStatus";
+import { productImage } from "../utils/image";
 
 const PLACEHOLDER_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect fill="#e7e5e4" width="80" height="80"/></svg>');
 
 const Orders = () => {
-  const { currency, backendUrl, token } = useContext(ShopContext);
+  const { currency, backendUrl, token, navigate } = useContext(ShopContext);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -30,23 +32,14 @@ const Orders = () => {
   };
 
   useEffect(() => {
-    if (token) loadOrders();
-  }, [token, backendUrl]);
-
-  const getStatusColor = (status) => {
-    switch (status.toLowerCase()) {
-      case "delivered":
-        return "bg-green-500";
-      case "shipped":
-        return "bg-blue-500";
-      case "processing":
-        return "bg-yellow-500";
-      case "cancelled":
-        return "bg-red-500";
-      default:
-        return "bg-gray-500";
+    if (token) {
+      loadOrders();
+    } else {
+      // Without a login there are no orders to show (was stuck on "Loading").
+      setLoading(false);
+      navigate("/login");
     }
-  };
+  }, [token, backendUrl]);
 
   if (loading) {
     return (
@@ -80,7 +73,7 @@ const Orders = () => {
                     Order ID: {order._id.slice(-8).toUpperCase()}
                   </p>
                   <p className="text-sm text-stone-500">
-                    {new Date(order.createdAt).toLocaleDateString("en-US", {
+                    {new Date(order.createdAt).toLocaleDateString("en-IN", {
                       year: "numeric",
                       month: "short",
                       day: "numeric",
@@ -89,22 +82,22 @@ const Orders = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <div
-                    className={`w-3 h-3 rounded-full ${getStatusColor(
-                      order.status
-                    )}`}
+                    className={`w-3 h-3 rounded-full ${orderStatusDot(order.status)}`}
                   />
-                  <span className="text-sm capitalize">{order.status}</span>
+                  <span className="text-sm">{orderStatusLabel(order.status)}</span>
                 </div>
               </div>
 
               <div className="space-y-4">
                 {order.items.map((item) => (
                   <div
-                    key={`${order._id}-${item.productId}`}
+                    key={item._id || `${order._id}-${item.productId?._id}-${item.size}`}
                     className="flex flex-col sm:flex-row gap-3 sm:gap-4 border-t pt-4"
                   >
                     <img
-                      src={item.productId?.image?.[0] || PLACEHOLDER_IMG}
+                      src={productImage(item.productId?.image?.[0], "thumb") || PLACEHOLDER_IMG}
+                      loading="lazy"
+                      decoding="async"
                       alt={item.productId?.name || "Product"}
                       className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-xl flex-shrink-0"
                       onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }}

@@ -11,7 +11,6 @@ const UserChat = () => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [chatId, setChatId] = useState(null);
-  const [userId, setUserId] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isTyping, setIsTyping] = useState(false);
@@ -19,36 +18,36 @@ const UserChat = () => {
   const messagesEndRef = useRef(null);
   const socketRef = useRef(null);
 
-  // Initialize Socket.IO connection dynamically using backendUrl from context
+  // The socket logs in with the user's token; only signed-in users connect.
+  // The server picks the user's rooms from the token.
+  const [socketReady, setSocketReady] = useState(0);
   useEffect(() => {
-    if (!backendUrl) return;
-    
-    // Disconnect existing socket if backendUrl changes
-    if (socketRef.current) {
-      socketRef.current.disconnect();
-    }
-
-    // Create new socket connection with the correct backend URL
-    const socket = io(backendUrl);
+    if (!backendUrl || !token) return;
+    const socket = io(backendUrl, { auth: { token } });
     socketRef.current = socket;
-
-    socket.on("connect", () => console.log("User socket connected to:", backendUrl));
-    socket.on("disconnect", () => console.log("User socket disconnected"));
+    // (Re)join the chat room on every connect, including reconnects.
+    socket.on("connect", () => setSocketReady((n) => n + 1));
 
     return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [backendUrl]);
+  }, [backendUrl, token]);
+
+  // Forget the previous user's chat on logout.
+  useEffect(() => {
+    if (!token) {
+      setChatId(null);
+      setMessages([]);
+      setUnreadCount(0);
+    }
+  }, [token]);
 
   useEffect(() => {
-    if (userId && socketRef.current) {
-      socketRef.current.emit("setup", { _id: userId });
-      console.log("Socket setup for user:", userId);
+    if (chatId && socketRef.current?.connected) {
+      socketRef.current.emit("join chat", String(chatId));
     }
-  }, [userId]);
+  }, [chatId, socketReady]);
 
   useEffect(() => {
     if (!socketRef.current) return;
@@ -64,13 +63,13 @@ const UserChat = () => {
       if (isOpen && msg?.sender === "admin") {
         axios.post(
           `${backendUrl}/api/message/mark-read`,
-          { chatId, isAdmin: false },
+          { chatId },
           { headers: { token } }
         ).then(() => setUnreadCount(0)).catch(() => {});
       }
     });
     return () => socket.off("message received");
-  }, [chatId, isOpen, backendUrl, token]);
+  }, [chatId, isOpen, backendUrl, token, socketReady]);
 
   useEffect(() => {
     if (!socketRef.current) return;
@@ -85,19 +84,21 @@ const UserChat = () => {
       }
     });
     return () => socket.off("unread update");
-  }, [chatId, isOpen]);
+  }, [chatId, isOpen, socketReady]);
 
   useEffect(() => {
     if (!socketRef.current) return;
     const socket = socketRef.current;
     
-    socket.on("typing", () => setIsTyping(true));
-    socket.on("stop typing", () => setIsTyping(false));
+    // Only show typing for this user's own chat.
+    const isThisChat = (data) => !data?.chatId || String(data.chatId) === String(chatId);
+    socket.on("typing", (data) => isThisChat(data) && setIsTyping(true));
+    socket.on("stop typing", (data) => isThisChat(data) && setIsTyping(false));
     return () => {
       socket.off("typing");
       socket.off("stop typing");
     };
-  }, []);
+  }, [chatId, socketReady]);
 
   useEffect(() => {
     const fetchChat = async () => {
@@ -110,12 +111,7 @@ const UserChat = () => {
         );
         if (response.data.success) {
           const fetchedChatId = response.data.chat._id;
-          const fetchedUserId = response.data.chat.userId?._id;
           setChatId(fetchedChatId);
-          setUserId(fetchedUserId);
-          if (socketRef.current) {
-            socketRef.current.emit("join chat", String(fetchedChatId));
-          }
           fetchMessages(fetchedChatId);
           fetchUnreadCount(fetchedChatId);
         }
@@ -134,13 +130,10 @@ const UserChat = () => {
       );
       if (response.data.success) {
         setMessages(response.data.messages);
-        if (socketRef.current) {
-          socketRef.current.emit("join chat", String(chatIdParam));
-        }
         if (options.markRead) {
           await axios.post(
             `${backendUrl}/api/message/mark-read`,
-            { chatId: chatIdParam, isAdmin: false },
+            { chatId: chatIdParam },
             { headers: { token } }
           );
           setUnreadCount(0);
@@ -166,21 +159,25 @@ const UserChat = () => {
   };
 
   const sendMessage = async (optionalContent) => {
-    const text = (optionalContent ?? newMessage).trim();
+    // Called with a string from quick replies; otherwise use the input box.
+    const text = (typeof optionalContent === "string" ? optionalContent : newMessage).trim();
     if (!text || !chatId) return;
     try {
       const response = await axios.post(
         `${backendUrl}/api/message/send`,
-        { chatId, content: text, isAdmin: false },
+        { chatId, content: text },
         { headers: { token } }
       );
       if (response.data.success) {
         const next = [response.data.message];
         if (response.data.botReply) next.push(response.data.botReply);
-        setMessages((prev) => [...prev, ...next]);
+        // The server also broadcasts these over the socket; skip duplicates.
+        setMessages((prev) => {
+          const seen = new Set(prev.map((m) => String(m._id)));
+          return [...prev, ...next.filter((m) => !seen.has(String(m._id)))];
+        });
         setNewMessage("");
         if (socketRef.current) {
-          socketRef.current.emit("new Message", { message: response.data.message });
           socketRef.current.emit("stop typing", String(chatId));
         }
       }
@@ -370,7 +367,7 @@ const UserChat = () => {
                 className="flex-1 px-4 py-2.5 border border-stone-200 rounded-xl focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/40 text-sm text-stone-800 placeholder-stone-400"
               />
               <button
-                onClick={sendMessage}
+                onClick={() => sendMessage()}
                 disabled={!newMessage.trim()}
                 className="bg-amber-600 text-white p-2.5 rounded-xl hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
                 aria-label="Send message"

@@ -6,6 +6,13 @@ import axios from "axios";
 import { ShopContext } from "../context/ShopContext";
 import { toast } from "react-toastify";
 import { useParams } from "react-router-dom";
+import { toItem, track } from "../utils/analytics";
+
+// GA4 / Meta item list for an approved price request.
+const requestItems = (priceRequest) =>
+  (priceRequest?.items || []).map((item) =>
+    toItem(item.productId || {}, { size: item.size, quantity: item.quantity, price: item.price })
+  );
 
 // Load Razorpay script dynamically
 const loadRazorpayScript = () => {
@@ -26,7 +33,8 @@ const PlaceOrder = () => {
   const [method, setMethod] = useState("cod");
   const [priceRequest, setPriceRequest] = useState(null);
   const { priceRequestId } = useParams();
-  const { navigate, token, backendUrl } = useContext(ShopContext);
+  const { navigate, token, backendUrl, setCartItems } = useContext(ShopContext);
+  const [submitting, setSubmitting] = useState(false);
 
   // Saved addresses from profile
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -71,23 +79,13 @@ const PlaceOrder = () => {
           setUserEmail(email);
           setSavedAddresses(addresses);
           
-          // Auto-select default address if available
-          const defaultAddress = addresses.find(addr => addr.isDefault);
-          if (defaultAddress) {
-            console.log("✅ Default address found, auto-selecting");
-            // Use setTimeout to ensure state is set before calling handleSelectAddress
-            setTimeout(() => {
-              handleSelectAddress(defaultAddress._id);
-            }, 100);
-          } else if (addresses.length > 0) {
-            // If no default, select first address
-            console.log("✅ No default address, selecting first address");
-            setTimeout(() => {
-              handleSelectAddress(addresses[0]._id);
-            }, 100);
+          // Auto-select the default address, else the first one. Pass the fresh
+          // list and email: the state setters above have not applied yet.
+          const preferred = addresses.find(addr => addr.isDefault) || addresses[0];
+          if (preferred) {
+            handleSelectAddress(preferred._id, addresses, email);
           } else {
             // No saved addresses, use manual form
-            console.log("⚠️ No saved addresses, using manual form");
             setUseSavedAddress(false);
             // Pre-fill email if available
             if (email) {
@@ -116,31 +114,34 @@ const PlaceOrder = () => {
 
         if (response.data.success) {
           if (response.data.priceRequest.status !== "approved") {
-            toast.error("This price request is not approved");
+            toast.error(
+              response.data.priceRequest.status === "completed"
+                ? "An order has already been placed for this request"
+                : "This price request is not approved"
+            );
             navigate("/cart");
+            return;
           }
           setPriceRequest(response.data.priceRequest);
         }
       } catch (error) {
-        toast.error("Error fetching price request");
+        toast.error(error.response?.data?.message || "Error fetching price request");
         navigate("/cart");
       }
     };
 
+    if (!token) {
+      toast.info("Please log in to place your order");
+      navigate("/login");
+      return;
+    }
     if (priceRequestId) fetchPriceRequest();
   }, [priceRequestId, token, backendUrl, navigate]);
 
   // Handle address selection
-  const handleSelectAddress = (addressId) => {
-    console.log("🔵 [PLACE ORDER] Selecting address:", addressId);
-    const address = savedAddresses.find(addr => addr._id === addressId);
-    if (!address) {
-      console.error("❌ Address not found:", addressId);
-      return;
-    }
-
-    console.log("📦 Selected address:", address);
-    console.log("📦 User email:", userEmail);
+  const handleSelectAddress = (addressId, addressList = savedAddresses, profileEmail = userEmail) => {
+    const address = addressList.find(addr => addr._id === addressId);
+    if (!address) return;
 
     setSelectedAddressId(addressId);
     setUseSavedAddress(true);
@@ -151,7 +152,7 @@ const PlaceOrder = () => {
     const lastName = nameParts.slice(1).join(" ") || "";
 
     // Ensure email is set - use userEmail from profile, or keep existing email
-    const emailToUse = userEmail || formData.email || "";
+    const emailToUse = profileEmail || formData.email || "";
 
     // Map address fields to form data
     const newFormData = {
@@ -166,7 +167,6 @@ const PlaceOrder = () => {
       phone: (address.phone || "").trim(),
     };
 
-    console.log("📦 New form data:", newFormData);
 
     // Validate that all required fields are present
     const requiredFields = ['firstName', 'lastName', 'email', 'street', 'city', 'state', 'zipcode', 'country', 'phone'];
@@ -179,7 +179,6 @@ const PlaceOrder = () => {
     }
 
     setFormData(newFormData);
-    console.log("✅ Address selected and form filled successfully");
   };
 
   // Handle switching to manual form
@@ -210,10 +209,8 @@ const PlaceOrder = () => {
       console.log("📤 Creating Razorpay order on backend");
       const orderResponse = await axios.post(
         `${backendUrl}/api/payment/razorpay/create-order`,
-        {
-          amount: priceRequest.totalAmount,
-          currency: "INR",
-        },
+        // The server works out the amount from the approved request.
+        { priceRequestId },
         { headers: { token } }
       );
 
@@ -243,18 +240,8 @@ const PlaceOrder = () => {
       console.log("✅ Razorpay order created:", order.id);
       console.log("🔑 Razorpay key:", key ? "Present" : "Missing");
 
-      // Prepare order data for verification
-      const orderData = {
-        address: formData,
-        items: priceRequest.items.map((item) => ({
-          productId: item.productId._id,
-          size: item.size,
-          quantity: item.quantity,
-          price: item.price,
-        })),
-        amount: priceRequest.totalAmount,
-        priceRequest: priceRequestId,
-      };
+      // Items and amount are rebuilt on the server from the price request.
+      const orderData = { address: formData };
 
       // Validate required data
       if (!key) {
@@ -274,7 +261,7 @@ const PlaceOrder = () => {
         key: key,
         amount: order.amount,
         currency: order.currency,
-        name: "Tapestry",
+        name: "JSK Handloom",
         description: `Order for ${priceRequest.items.length} item(s)`,
         order_id: order.id,
         handler: async function (response) {
@@ -295,8 +282,15 @@ const PlaceOrder = () => {
             );
 
             if (verifyResponse.data.success) {
-              console.log("✅ Payment verified and order created");
+              track("purchase", {
+                transaction_id: String(verifyResponse.data.orderId),
+                value: priceRequest.totalAmount,
+                currency: "INR",
+                payment_type: "razorpay",
+                items: requestItems(priceRequest),
+              });
               toast.success("Payment successful! Order placed.");
+              setCartItems({});
               navigate("/orders");
             } else {
               console.error("❌ Payment verification failed:", verifyResponse.data.message);
@@ -374,11 +368,7 @@ const PlaceOrder = () => {
 
   const onSubmitHandler = async (e) => {
     e.preventDefault();
-    
-    console.log("🔵 [PLACE ORDER] Form submission started");
-    console.log("📦 Form data:", formData);
-    console.log("📦 Using saved address:", useSavedAddress);
-    console.log("📦 Selected address ID:", selectedAddressId);
+    if (submitting) return; // ignore double clicks
     
     // Validate form - check all required fields
     const missingFields = [];
@@ -398,11 +388,19 @@ const PlaceOrder = () => {
       return;
     }
 
+    setSubmitting(true);
     try {
       if (!priceRequest) {
         toast.error("Price request not found");
         return;
       }
+
+      track("begin_checkout", {
+        value: priceRequest.totalAmount,
+        currency: "INR",
+        payment_type: method,
+        items: requestItems(priceRequest),
+      });
 
       // Save address if user checked the option
       if (saveNewAddress && !useSavedAddress) {
@@ -419,15 +417,9 @@ const PlaceOrder = () => {
       // For COD, use existing flow
       if (method === "cod") {
         console.log("💵 Processing COD order");
+        // Items and amount are rebuilt on the server from the price request.
         const orderData = {
           address: formData,
-          items: priceRequest.items.map((item) => ({
-            productId: item.productId._id,
-            size: item.size,
-            quantity: item.quantity,
-            price: item.price,
-          })),
-          amount: priceRequest.totalAmount,
           priceRequest: priceRequestId,
           paymentMethod: "COD",
         };
@@ -439,15 +431,24 @@ const PlaceOrder = () => {
         );
 
         if (response.data.success) {
+          track("purchase", {
+            transaction_id: String(response.data.orderId),
+            value: priceRequest.totalAmount,
+            currency: "INR",
+            payment_type: "cod",
+            items: requestItems(priceRequest),
+          });
           toast.success(response.data.message);
+          setCartItems({});
           navigate("/orders");
         } else {
           toast.error(response.data.message);
         }
       }
     } catch (error) {
-      console.error("❌ [PLACE ORDER] Error:", error);
       toast.error(error.response?.data?.message || "Order placement failed");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -747,8 +748,8 @@ const PlaceOrder = () => {
             </div>
 
             <div className="w-full text-end mt-8">
-              <button type="submit" className="btn-primary px-12">
-                Place order
+              <button type="submit" disabled={submitting} className="btn-primary px-12 disabled:opacity-60 disabled:cursor-not-allowed">
+                {submitting ? "Please wait…" : "Place order"}
               </button>
             </div>
           </div>

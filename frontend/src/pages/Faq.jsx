@@ -15,6 +15,10 @@ const faqs = [
     a: "Yes, we ship all over India. Approximate delivery time is 7 days from order confirmation. You will receive updates on your order status.",
   },
   {
+    q: "Can I return or exchange a tapestry?",
+    a: "We offer exchanges only—no returns or refunds. If something isn’t right, contact us within 7 days of delivery with your order ID and photos, and we’ll help you swap it for another design or size. The product must be unused and in its original condition. See our Terms & Conditions for full details.",
+  },
+  {
     q: "How does “Request price approval” work?",
     a: "When you add items to the cart and click “Request price approval”, we receive your request. We will call or message you as soon as possible to discuss the product and prices. Once we agree on the details, you can complete the order.",
   },

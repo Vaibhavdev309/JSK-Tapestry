@@ -16,7 +16,9 @@ import paymentRouter from "./routes/paymentRoute.js";
 import contactRouter from "./routes/contactRoute.js";
 import adminRouter from "./routes/adminRoute.js";
 import categoryRouter from "./routes/categoryRoute.js";
-import messageModel from "./models/messageModel.js";
+import mongoose from "mongoose";
+import chatModel from "./models/chatModel.js";
+import { resolveToken } from "./utils/authToken.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -25,47 +27,45 @@ connectCloudinary();
 
 app.use(express.json());
 
-// CORS configuration
+// CORS: an origin is allowed by exact match on its hostname, never by substring
+// (so "krishnatapestry.com.evil.io" does not pass).
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true; // mobile apps, curl, server-to-server
+  let url;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = url.hostname;
+  const isProd = process.env.NODE_ENV === "production";
+
+  if (!isProd && (host === "localhost" || host === "127.0.0.1")) return true;
+
+  const explicit = [
+    process.env.FRONTEND_URL,
+    process.env.ADMIN_URL,
+    ...(process.env.ALLOWED_ORIGINS || "").split(","),
+  ]
+    .map((o) => (o || "").trim().replace(/\/$/, ""))
+    .filter(Boolean);
+  if (explicit.includes(origin.replace(/\/$/, ""))) return true;
+
+  if (isProd && url.protocol === "https:") {
+    if (host === "krishnatapestry.com" || host.endsWith(".krishnatapestry.com")) return true;
+    // Vercel preview/production deployments
+    if (host.endsWith(".vercel.app")) return true;
+  }
+  return false;
+};
+
+const corsOrigin = (origin, callback) => {
+  if (isAllowedOrigin(origin)) return callback(null, true);
+  callback(new Error("Not allowed by CORS"));
+};
+
 const corsOptions = {
-  origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps, Postman, or curl)
-    if (!origin) return callback(null, true);
-    
-    // In development, allow localhost on any port for easier local development
-    if (process.env.NODE_ENV !== "production") {
-      if (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")) {
-        return callback(null, true);
-      }
-    }
-    
-    // List of allowed origins
-    const allowedOrigins = [
-      process.env.FRONTEND_URL,
-      "http://localhost:5174", // Frontend
-      "http://localhost:5173", // Frontend (alternative port)
-      "http://localhost:5175", // Admin panel
-      "http://127.0.0.1:5174",
-      "http://127.0.0.1:5173",
-      "http://127.0.0.1:5175", // Admin panel (alternative)
-    ].filter(Boolean); // Remove undefined values
-    
-    // In production, allow Vercel URLs and custom domain
-    if (process.env.NODE_ENV === "production") {
-      if (origin.includes("vercel.app") || origin.includes("vercel.com")) {
-        return callback(null, true);
-      }
-      // Custom domain: krishnatapestry.com (with or without www)
-      if (origin.includes("krishnatapestry.com")) {
-        return callback(null, true);
-      }
-    }
-    
-    if (allowedOrigins.includes(origin) || allowedOrigins.length === 0) {
-      callback(null, true);
-    } else {
-      callback(new Error("Not allowed by CORS"));
-    }
-  },
+  origin: corsOrigin,
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "token"],
@@ -99,6 +99,15 @@ console.log("  - /api/payment (razorpay create-order, verify, key)");
 console.log("  - /api/contact (submit, admin: list, update, delete)");
 console.log("  - /api/admin (counts)");
 console.log("  - /api/category (list, create, update, delete, manage subcategories)");
+
+// Errors thrown by middleware (bad JSON, upload limits, CORS) as JSON.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || (err.name === "MulterError" ? 400 : 500);
+  const message =
+    err.code === "LIMIT_FILE_SIZE" ? "Image is too large (max 10 MB)" : err.message || "Server error";
+  res.status(status).json({ success: false, message });
+});
 
 app.get("/", (req, res) => {
   res.send("API working");
@@ -137,108 +146,58 @@ const server = app.listen(port, "0.0.0.0", () => {
   }
 });
 
-// Socket.IO CORS configuration
-const socketCorsOptions = {
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    
-    // In development, allow localhost on any port for easier local development
-    if (process.env.NODE_ENV !== "production") {
-      if (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")) {
-        return callback(null, true);
-      }
-    }
-    
-    const allowedOrigins = [
-      process.env.FRONTEND_URL,
-      "http://localhost:5174", // Frontend
-      "http://localhost:5173", // Frontend (alternative port)
-      "http://localhost:5175", // Admin panel
-      "http://127.0.0.1:5174",
-      "http://127.0.0.1:5173",
-      "http://127.0.0.1:5175", // Admin panel (alternative)
-    ].filter(Boolean);
-    
-    // In production, allow Vercel and custom domain
-    if (process.env.NODE_ENV === "production") {
-      if (origin.includes("vercel.app") || origin.includes("vercel.com")) {
-        return callback(null, true);
-      }
-      if (origin.includes("krishnatapestry.com")) {
-        return callback(null, true);
-      }
-    }
-    
-    if (allowedOrigins.includes(origin) || allowedOrigins.length === 0) {
-      callback(null, true);
-    } else {
-      callback(new Error("Not allowed by CORS"));
-    }
-  },
-  credentials: true,
-};
-
 const io = new Server(server, {
   pingTimeout: 60000,
-  cors: socketCorsOptions,
+  cors: { origin: corsOrigin, credentials: true },
+});
+// Controllers emit chat events through this (see messageController).
+app.set("io", io);
+
+// Every socket must present a valid login token (sent as auth.token).
+io.use(async (socket, next) => {
+  try {
+    socket.data.identity = await resolveToken(socket.handshake.auth?.token);
+    next();
+  } catch (err) {
+    next(new Error("Not authorized"));
+  }
 });
 
 io.on("connection", (socket) => {
-  console.log("Socket connected: " + socket.id);
+  const { isAdmin, userId } = socket.data.identity;
+  // Rooms are chosen by the server from the token, never by the client.
+  socket.join(isAdmin ? "admin" : `user:${userId}`);
+  socket.emit("connection");
 
-  socket.on("setup", (userData) => {
-    if (userData._id === "admin") {
-      socket.join("admin");
-    } else {
-      socket.join(userData._id);
-    }
-    socket.emit("connection");
-  });
+  // Kept for older clients; the room was already joined above.
+  socket.on("setup", () => socket.emit("connection"));
 
-  socket.on("join chat", (room) => {
-    if (room) {
-      socket.join(String(room));
-      console.log("User joined chat room: " + room);
-    }
-  });
-
-  socket.on("new Message", async (newMessageReceived) => {
-    const msg = newMessageReceived.message;
-    if (!msg || !msg.chatId) return;
-    const room = String(msg.chatId);
-    const sender = msg.sender;
-
-    io.to(room).emit("message received", msg);
-
-    // Recipient's unread = messages from sender (the other party) with read:false
-    let count = 0;
+  socket.on("join chat", async (room) => {
     try {
-      count = await messageModel.countDocuments({
-        chatId: msg.chatId,
-        sender,
-        read: false,
-      });
+      const chatId = String(room || "");
+      if (!mongoose.isValidObjectId(chatId)) return;
+      if (!isAdmin) {
+        const chat = await chatModel.findById(chatId).select("userId").lean();
+        if (!chat || String(chat.userId) !== userId) return;
+      }
+      socket.join(chatId);
     } catch (e) {
-      console.error("unread count:", e?.message);
-    }
-    const payload = { chatId: room, count };
-
-    if (sender === "user") {
-      io.to("admin").emit("unread update", payload);
-    } else {
-      io.to(room).emit("unread update", payload);
+      console.error("join chat:", e?.message);
     }
   });
 
-  socket.on("typing", (chatId) => {
-    if (chatId) socket.to(String(chatId)).emit("typing");
-  });
+  // Messages are broadcast by the server after they are saved (POST
+  // /api/message/send). Client-sent "new Message" events are ignored so nobody
+  // can inject fake messages into a room.
 
-  socket.on("stop typing", (chatId) => {
-    if (chatId) socket.to(String(chatId)).emit("stop typing");
-  });
-
-  socket.on("disconnect", () => {
-    console.log("Socket disconnected: " + socket.id);
-  });
+  // Typing indicators: only relayed into rooms the socket has joined, and
+  // tagged with the chat id so clients can show them for the right chat.
+  const relayTyping = (event) => (chatId) => {
+    const room = String(chatId || "");
+    if (room && socket.rooms.has(room)) {
+      socket.to(room).emit(event, { chatId: room });
+    }
+  };
+  socket.on("typing", relayTyping("typing"));
+  socket.on("stop typing", relayTyping("stop typing"));
 });

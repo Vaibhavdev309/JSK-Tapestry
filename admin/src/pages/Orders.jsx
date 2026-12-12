@@ -5,6 +5,23 @@ import { toast } from "react-toastify";
 import { ParcelIcon } from "../utils/icons";
 import { useAdminContext } from "../Context/AdminContext";
 
+// Must match ORDER_STATUSES in backend/models/orderModel.js
+const ORDER_STATUS_OPTIONS = [
+  { value: "processing", label: "Order Placed" },
+  { value: "packing", label: "Packing" },
+  { value: "shipped", label: "Shipped" },
+  { value: "out_for_delivery", label: "Out For Delivery" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const PAYMENT_BADGE = {
+  paid: ["bg-green-100 text-green-800", "Paid"],
+  pending: ["bg-yellow-100 text-yellow-800", "Pending"],
+  failed: ["bg-red-100 text-red-800", "Failed"],
+  refunded: ["bg-gray-100 text-gray-800", "Refunded"],
+};
+
 const Orders = ({ token }) => {
   const { refreshCounts } = useAdminContext();
   const [orders, setOrders] = useState([]);
@@ -33,6 +50,10 @@ const Orders = ({ token }) => {
         { orderId, status: event.target.value },
         { headers: { token } }
       );
+      if (!response.data.success) {
+        toast.error(response.data.message || "Could not update status");
+        return;
+      }
       if (response.data.success) {
         await fetchAllOrders();
         toast.success(response.data.message);
@@ -42,7 +63,7 @@ const Orders = ({ token }) => {
         }
       }
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error.response?.data?.message || error.message);
     }
   };
 
@@ -104,7 +125,9 @@ const Orders = ({ token }) => {
                   <div className="space-y-1">
                     {order.items.map((item, idx) => (
                       <p key={idx} className="text-xs sm:text-sm text-gray-600 break-words">
-                        {item.name} × {item.quantity}
+                        {item.productId?.name || "Deleted product"}
+                        {item.size && item.size !== "-" ? ` (${item.size})` : ""} × {item.quantity}
+                        {item.price ? ` @ ${currency}${item.price}` : ""}
                       </p>
                     ))}
                   </div>
@@ -138,16 +161,14 @@ const Orders = ({ token }) => {
                       Payment:
                       <span
                         className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          order.payment
-                            ? "bg-green-100 text-green-800"
-                            : "bg-red-100 text-red-800"
+                          (PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.pending)[0]
                         }`}
                       >
-                        {order.payment ? "Completed" : "Pending"}
+                        {(PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.pending)[1]}
                       </span>
                     </p>
                     <p className="text-gray-600">
-                      Date: {new Date(order.date).toLocaleDateString()}
+                      Date: {new Date(order.createdAt).toLocaleDateString("en-IN")}
                     </p>
                   </div>
                 </div>
@@ -156,7 +177,7 @@ const Orders = ({ token }) => {
                 <div className="flex items-center">
                   <p className="text-base sm:text-lg font-semibold text-gray-800">
                     {currency}
-                    {order.amount.toFixed(2)}
+                    {Number(order.amount || 0).toFixed(2)}
                   </p>
                 </div>
 
@@ -167,11 +188,11 @@ const Orders = ({ token }) => {
                     onChange={(e) => handleStatusChange(order._id, e)}
                     className="w-full px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs sm:text-sm text-gray-800 bg-white"
                   >
-                    <option value="Order Placed">Order Placed</option>
-                    <option value="Packing">Packing</option>
-                    <option value="Shipped">Shipped</option>
-                    <option value="Out For Delivery">Out For Delivery</option>
-                    <option value="Delivered">Delivered</option>
+                    {ORDER_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

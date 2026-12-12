@@ -11,8 +11,19 @@ const Hero = () => {
         - Desktop (lg+): absolutely positioned full-bleed background; text overlays
           the empty wall space on the left.
       */}
+      {/* WebP at two widths (phones get the 800px one), JPEG as a fallback. */}
+      <picture>
+        <source
+          type="image/webp"
+          srcSet="/images/hero_home_800.webp 800w, /images/hero_home.webp 1600w"
+          sizes="100vw"
+        />
       <img
         src={HERO_IMAGE}
+        width="1600"
+        height="900"
+        {...{ fetchpriority: "high" }}
+        decoding="async"
         alt="JSK Handloom tapestries and wall hangings displayed in a traditional Indian home"
         className="block w-full h-64 sm:h-80 object-cover object-[68%_center]
                    lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-center"
@@ -21,6 +32,7 @@ const Hero = () => {
           e.target.src = HERO_PLACEHOLDER;
         }}
       />
+      </picture>
 
       {/* Readability scrim over the image — desktop only, where text overlays the image. */}
       <div className="hidden lg:block lg:absolute lg:inset-0 lg:bg-gradient-to-r lg:from-black/70 lg:via-black/35 lg:to-transparent" />

@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { productImage } from "../utils/image";
 
 const FALLBACK_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect fill="#e7e5e4" width="120" height="120"/></svg>');
 
@@ -26,8 +27,10 @@ const ProductItem = ({ id, _id, image, name, compact, fluid }) => {
         {img ? (
           <img
             className={imgClass}
-            src={img}
+            src={productImage(img, "card")}
             alt={name || "Tapestry"}
+            loading="lazy"
+            decoding="async"
             onError={(e) => { e.target.onerror = null; e.target.src = FALLBACK_IMG; }}
           />
         ) : (

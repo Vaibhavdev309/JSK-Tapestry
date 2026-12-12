@@ -292,29 +292,24 @@ const Categories = ({ token }) => {
         return;
       }
 
-      // First remove old subcategory, then add new one
-      if (oldSubCategoryName) {
-        await axios.post(
-          `${backendUrl}/api/category/remove-subcategory`,
-          {
-            categoryId: selectedCategoryForSub,
-            subCategory: oldSubCategoryName
-          },
-          { headers: { token } }
-        );
-      }
-
+      // One server call renames (or moves) it and updates its products.
       const response = await axios.post(
-        `${backendUrl}/api/category/add-subcategory`,
+        `${backendUrl}/api/category/rename-subcategory`,
         {
-          categoryId: selectedCategoryForSub,
-          subCategory: subCategoryName.trim()
+          categoryId: editingSubCategory?.categoryId || selectedCategoryForSub,
+          toCategoryId: selectedCategoryForSub,
+          oldName: oldSubCategoryName,
+          newName: subCategoryName.trim(),
         },
         { headers: { token } }
       );
 
+      if (!response.data.success) {
+        toast.error(response.data.message || "Failed to update subcategory");
+        return;
+      }
       if (response.data.success) {
-        toast.success("Subcategory updated successfully");
+        toast.success(response.data.message || "Subcategory updated successfully");
         setEditingSubCategory(null);
         setSubCategoryName("");
         setOldSubCategoryName("");

@@ -1,6 +1,30 @@
 // models/Order.js
 import mongoose from "mongoose";
 
+export const ORDER_STATUSES = [
+  "processing",
+  "packing",
+  "shipped",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
+];
+
+// Older orders were saved with the admin panel's display labels.
+const LEGACY_STATUS = {
+  "order placed": "processing",
+  packing: "packing",
+  shipped: "shipped",
+  "out for delivery": "out_for_delivery",
+  delivered: "delivered",
+};
+
+export const normalizeOrderStatus = (status) => {
+  if (!status) return "processing";
+  if (ORDER_STATUSES.includes(status)) return status;
+  return LEGACY_STATUS[String(status).toLowerCase()] || "processing";
+};
+
 const orderItemSchema = new mongoose.Schema({
   productId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -33,10 +57,11 @@ const orderSchema = new mongoose.Schema(
       default: "pending",
     },
     razorpayOrderId: { type: String, required: false },
-    razorpayPaymentId: { type: String, required: false },
+    // unique + sparse: one Razorpay payment can only ever create one order
+    razorpayPaymentId: { type: String, required: false, unique: true, sparse: true },
     status: {
       type: String,
-      enum: ["processing", "shipped", "delivered", "cancelled"],
+      enum: ORDER_STATUSES,
       default: "processing",
     },
     viewedByAdmin: {

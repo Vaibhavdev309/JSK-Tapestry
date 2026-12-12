@@ -28,6 +28,8 @@ const About = () => {
           <div className="lg:w-1/2 order-1 lg:order-2">
             <img
               src={ABOUT_IMAGE}
+              loading="lazy"
+              decoding="async"
               alt="JSK Handloom handloom tapestries"
               className="w-full rounded-2xl shadow-xl object-cover aspect-[4/3] lg:aspect-auto lg:max-h-[420px]"
               onError={(e) => {
@@ -75,7 +77,7 @@ const About = () => {
             </div>
             <h3 className="text-lg font-semibold text-stone-800 mb-2">Deliver to your door</h3>
             <p className="text-stone-600 text-sm leading-relaxed">
-              We pack each order with care and ship across India. You can shop with confidence—we offer easy returns and exchanges so you find the right piece for your space.
+              We pack each order with care and ship across India. You can shop with confidence—we offer easy exchanges so you find the right piece for your space.
             </p>
           </div>
         </div>

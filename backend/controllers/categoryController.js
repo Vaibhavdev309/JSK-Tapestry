@@ -114,6 +114,12 @@ const updateCategory = async (req, res) => {
       { new: true, runValidators: true }
     );
 
+    // Products store the category by name, so move them to the new name too.
+    if (updateData.name && updateData.name !== category.name) {
+      const productModel = (await import("../models/productModel.js")).default;
+      await productModel.updateMany({ category: category.name }, { $set: { category: updateData.name } });
+    }
+
     console.log("✅ [CATEGORY] Category updated:", updatedCategory._id);
     res.json({ 
       success: true, 
@@ -282,6 +288,64 @@ const removeSubCategory = async (req, res) => {
     });
   } catch (error) {
     console.error("❌ [CATEGORY] Error removing subcategory:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Rename a subcategory (and optionally move it to another category) in one
+// step, updating the products that use it. Replaces the old remove-then-add,
+// which failed for subcategories in use and could lose or duplicate them.
+const renameSubCategory = async (req, res) => {
+  try {
+    const { categoryId, oldName, newName } = req.body;
+    const toCategoryId = req.body.toCategoryId || categoryId;
+    const from = typeof oldName === "string" ? oldName.trim() : "";
+    const to = typeof newName === "string" ? newName.trim() : "";
+    if (!categoryId || !from || !to) {
+      return res.status(400).json({ success: false, message: "Category, old name and new name are required" });
+    }
+
+    const source = await categoryModel.findById(categoryId);
+    if (!source || !source.subCategories.includes(from)) {
+      return res.status(404).json({ success: false, message: "Subcategory not found" });
+    }
+    const sameCategory = String(toCategoryId) === String(categoryId);
+    const target = sameCategory ? source : await categoryModel.findById(toCategoryId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: "Target category not found" });
+    }
+    if (sameCategory && from === to) {
+      return res.json({ success: true, message: "Nothing to change", category: source });
+    }
+    if (target.subCategories.includes(to)) {
+      return res.status(400).json({ success: false, message: `"${to}" already exists in ${target.name}` });
+    }
+
+    if (sameCategory) {
+      // Rename in place, keeping its position in the list.
+      source.subCategories = source.subCategories.map((sub) => (sub === from ? to : sub));
+      source.updatedAt = Date.now();
+      await source.save();
+    } else {
+      target.subCategories.push(to);
+      target.updatedAt = Date.now();
+      await target.save();
+      source.subCategories = source.subCategories.filter((sub) => sub !== from);
+      source.updatedAt = Date.now();
+      await source.save();
+    }
+
+    const productModel = (await import("../models/productModel.js")).default;
+    const result = await productModel.updateMany(
+      { category: source.name, subCategory: from },
+      { $set: { category: target.name, subCategory: to } }
+    );
+
+    res.json({
+      success: true,
+      message: `Subcategory updated${result.modifiedCount ? ` (${result.modifiedCount} product(s) updated)` : ""}`,
+    });
+  } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -465,5 +529,6 @@ export {
   deleteCategory,
   addSubCategory,
   addMultipleSubCategories,
-  removeSubCategory
+  removeSubCategory,
+  renameSubCategory
 };

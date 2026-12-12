@@ -29,6 +29,8 @@ const priceRequestSchema = new mongoose.Schema(
       },
     ],
 
+    rejectionReason: { type: String, required: false },
+
     totalAmount: {
       type: Number,
       default: 0,

@@ -4,6 +4,7 @@ import { ShopContext } from "../context/ShopContext";
 import Title from "../components/Title";
 import CustomBulkBanner from "../components/CustomBulkBanner";
 import { SearchIcon, CrossIcon } from "../utils/icons.jsx";
+import { productImage } from "../utils/image";
 
 const PLACEHOLDER_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect fill="#e7e5e4" width="200" height="200"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#a8a29e" font-size="12" font-family="system-ui">No image</text></svg>');
 
@@ -423,8 +424,10 @@ const Collection = () => {
                           >
                             <div className="aspect-square bg-stone-100 overflow-hidden">
                               <img
-                                src={imgSrc}
+                                src={productImage(imgSrc, "card")}
                                 alt={name}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                                 onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }}
                               />

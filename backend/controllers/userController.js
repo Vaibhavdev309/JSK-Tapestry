@@ -113,7 +113,7 @@ const registerUser = async (req, res) => {
     }
 
     // Check if user already exists
-    const exists = await userModel.findOne({ email });
+    const exists = await userModel.findOne({ email: email.trim().toLowerCase() });
     if (exists) {
       console.error("❌ User already exists:", email);
       return res.status(400).json({
@@ -128,14 +128,16 @@ const registerUser = async (req, res) => {
 
     const phoneTrimmed = phone.trim().replace(/\D/g, "").slice(-10);
 
-    // Create user (email verification skipped for now – baad me add kar sakte ho)
+    // Login is not blocked on email verification, but the address is NOT
+    // marked verified: nobody has proved they own it yet. googleAuth relies on
+    // this flag to stop someone pre-registering another person's email.
     const newUser = new userModel({
       name: name.trim(),
       email: email.trim().toLowerCase(),
       password: hashedPassword,
       phone: phoneTrimmed,
       phoneVerified: true,
-      isEmailVerified: true,
+      isEmailVerified: false,
     });
 
     const user = await newUser.save();
@@ -182,17 +184,34 @@ const googleAuth = async (req, res) => {
       audience: clientId,
     });
     const payload = ticket.getPayload();
-    const email = payload.email;
+    if (payload.email_verified !== true) {
+      return res.status(400).json({ success: false, message: "Your Google email address is not verified" });
+    }
+    const email = (payload.email || "").trim().toLowerCase();
     const name = payload.name || (email ? email.split("@")[0] : "User");
     const googleId = payload.sub;
     if (!email) {
       return res.status(400).json({ success: false, message: "Email not provided by Google" });
     }
 
-    let user = await userModel.findOne({ $or: [{ googleId }, { email }] });
+    let user = await userModel.findOne({ googleId });
+    if (!user) user = await userModel.findOne({ email });
     if (user) {
       if (!user.googleId) {
+        if (!user.isEmailVerified) {
+          // Someone created this account with this email but never proved they
+          // own it. Google just proved the real owner is signing in, so hand the
+          // account over: remove the unverified password and sign out every
+          // existing session, so whoever set that password loses access.
+          user.password = undefined;
+          user.passwordResetToken = undefined;
+          user.passwordResetExpires = undefined;
+          user.sessionsValidAfter = new Date();
+        }
         user.googleId = googleId;
+        user.isEmailVerified = true;
+        user.emailVerificationToken = undefined;
+        user.emailVerificationExpires = undefined;
         await user.save();
       }
       const token = createToken(user._id);
@@ -210,10 +229,20 @@ const googleAuth = async (req, res) => {
 const adminLogin = async (req, res) => {
   try {
     const { email, password } = req.body;
-    if (
-      email === process.env.ADMIN_EMAIL &&
-      password === process.env.ADMIN_PASSWORD
-    ) {
+    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    // If the env vars are missing, undefined === undefined used to log anyone in.
+    if (!adminEmail || !adminPassword) {
+      return res.status(503).json({ success: false, message: "Admin login is not configured" });
+    }
+    const same = (a, b) => {
+      const x = Buffer.from(String(a ?? ""));
+      const y = Buffer.from(String(b));
+      return x.length === y.length && crypto.timingSafeEqual(x, y);
+    };
+    if (typeof email === "string" && typeof password === "string" &&
+        same(email.trim().toLowerCase(), adminEmail.trim().toLowerCase()) &&
+        same(password, adminPassword)) {
       // Never put credentials in the JWT. Use a role claim only.
       const token = jwt.sign(
         { role: "admin" },
@@ -244,7 +273,7 @@ const getUserProfile = async (req, res) => {
       return res.status(401).json({ success: false, message: "User ID not found. Please login again." });
     }
 
-    const user = await userModel.findById(userId).select("-password -googleId");
+    const user = await userModel.findById(userId).select("-password -googleId -passwordResetToken -passwordResetExpires -emailVerificationToken -emailVerificationExpires -phoneOtp -phoneOtpExpires -sessionsValidAfter");
     console.log("🔍 User found:", user ? "Yes" : "No");
     
     if (!user) {
@@ -288,8 +317,8 @@ const updateUserProfile = async (req, res) => {
     }
 
     // Check if email is being changed and if it's already taken
-    if (email && email !== user.email) {
-      const emailExists = await userModel.findOne({ email, _id: { $ne: userId } });
+    if (email && email.trim().toLowerCase() !== user.email) {
+      const emailExists = await userModel.findOne({ email: email.trim().toLowerCase(), _id: { $ne: userId } });
       if (emailExists) {
         console.error("❌ Email already in use:", email);
         return res.status(400).json({ success: false, message: "Email already in use" });
@@ -301,7 +330,16 @@ const updateUserProfile = async (req, res) => {
     }
 
     if (name) user.name = name.trim();
-    if (email) user.email = email.trim();
+    if (email) {
+      const newEmail = email.trim().toLowerCase();
+      if (newEmail !== user.email) {
+        // A changed address has not been proven, so it is unverified again.
+        user.email = newEmail;
+        user.isEmailVerified = false;
+        user.emailVerificationToken = undefined;
+        user.emailVerificationExpires = undefined;
+      }
+    }
     if (phone !== undefined) {
       const trimmed = phone?.trim() || "";
       user.phone = trimmed.replace(/\D/g, "").slice(-10) || "";
@@ -312,7 +350,7 @@ const updateUserProfile = async (req, res) => {
 
     await user.save();
     console.log("✅ Profile updated successfully");
-    const updatedUser = await userModel.findById(userId).select("-password -googleId");
+    const updatedUser = await userModel.findById(userId).select("-password -googleId -passwordResetToken -passwordResetExpires -emailVerificationToken -emailVerificationExpires -phoneOtp -phoneOtpExpires -sessionsValidAfter");
     res.json({ success: true, message: "Profile updated successfully", user: updatedUser });
   } catch (error) {
     console.error("❌ [UPDATE USER PROFILE] Error:", error.message);
@@ -815,6 +853,9 @@ const resetPassword = async (req, res) => {
     user.password = hashedPassword;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
+    // The reset link proved ownership of the email; sign out other sessions.
+    user.isEmailVerified = true;
+    user.sessionsValidAfter = new Date();
     await user.save();
 
     console.log("✅ Password reset successfully for user:", user._id);

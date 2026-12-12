@@ -11,3 +11,9 @@ select,input,textarea{
     outline-color:#C586A5;
     border-radius:4px;
 }
+/* Card style used by the Contact page (mirrors the storefront's card-tapestry). */
+@layer components {
+  .card-tapestry {
+    @apply bg-white rounded-2xl border border-stone-200 shadow-sm;
+  }
+}

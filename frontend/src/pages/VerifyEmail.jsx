@@ -25,7 +25,7 @@ const VerifyEmail = () => {
       try {
         console.log("🔵 [VERIFY EMAIL] Verifying email with token");
         const response = await axios.get(
-          `${backendUrl}/api/user/verify-email?token=${token}`
+          `${backendUrl}/api/user/verify-email?token=${encodeURIComponent(token)}`
         );
 
         console.log("📥 Verification response:", response.data);

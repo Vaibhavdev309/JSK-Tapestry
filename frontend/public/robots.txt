@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+# Private pages: carts, accounts and checkout have nothing useful for search.
+Disallow: /cart
+Disallow: /login
+Disallow: /orders
+Disallow: /profile
+Disallow: /place-order/
+Disallow: /verify-email
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://krishnatapestry.com/sitemap.xml

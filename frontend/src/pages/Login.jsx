@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import { GoogleLogin } from "@react-oauth/google";
 import { ShopContext } from "../context/ShopContext";
 import axios from "axios";
+import { track } from "../utils/analytics";
 
 const Login = () => {
   const [currentState, setCurrentState] = useState("Login");
@@ -26,6 +27,7 @@ const Login = () => {
       if (data.success) {
         setToken(data.token);
         localStorage.setItem("token", data.token);
+        track("login", { method: "google" });
         toast.success("Signed in with Google");
         navigate("/");
       } else {
@@ -56,6 +58,7 @@ const Login = () => {
       if (response.data.success) {
         setToken(response.data.token);
         localStorage.setItem("token", response.data.token);
+        track(currentState === "Sign Up" ? "sign_up" : "login", { method: "email" });
         toast.success(currentState === "Sign Up" ? (response.data.message || "Account created successfully!") : "Welcome back!");
       } else {
         toast.error(response.data.message);

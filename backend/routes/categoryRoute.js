@@ -7,7 +7,8 @@ import {
   deleteCategory,
   addSubCategory,
   addMultipleSubCategories,
-  removeSubCategory
+  removeSubCategory,
+  renameSubCategory
 } from "../controllers/categoryController.js";
 import adminAuth from "../middleware/adminAuth.js";
 
@@ -24,5 +25,6 @@ router.post("/delete", adminAuth, deleteCategory);
 router.post("/add-subcategory", adminAuth, addSubCategory);
 router.post("/add-multiple-subcategories", adminAuth, addMultipleSubCategories);
 router.post("/remove-subcategory", adminAuth, removeSubCategory);
+router.post("/rename-subcategory", adminAuth, renameSubCategory);
 
 export default router;

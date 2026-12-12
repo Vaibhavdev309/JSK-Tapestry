@@ -363,7 +363,7 @@ const Contact = ({ token }) => {
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <a
-                    href={`mailto:${selectedContact.email}?subject=Re: ${selectedContact.subject || "Your Inquiry"}`}
+                    href={`mailto:${encodeURIComponent(selectedContact.email)}?subject=${encodeURIComponent(`Re: ${selectedContact.subject || "Your Inquiry"}`)}`}
                     className="flex-1 px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-center text-xs sm:text-sm font-medium transition-colors"
                   >
                     Reply via Email

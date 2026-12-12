@@ -36,7 +36,7 @@ const searchUser = async (req, res) => {
 
     const users = await userModel
       .find({
-        name: { $regex: search, $options: "i" },
+        name: { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 100), $options: "i" },
       })
       .select("name email");
 

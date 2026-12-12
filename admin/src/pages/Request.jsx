@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import { toast } from "react-toastify";
 import { backendUrl } from "../App";
 import { UPLOAD_AREA_DATA_URI } from "../utils/icons";
 import { useAdminContext } from "../Context/AdminContext";
@@ -82,7 +83,12 @@ const Request = ({ token }) => {
         { headers: { token } }
       );
 
+      if (!response.data.success) {
+        toast.error(response.data.message || `Could not ${action} request`);
+        return;
+      }
       if (response.data.success) {
+        toast.success(action === "approve" ? "Request approved" : "Request rejected");
         fetchPriceRequests();
         // Refresh counts when price request status changes (from pending to approved/rejected)
         if (refreshCounts) {
@@ -90,7 +96,7 @@ const Request = ({ token }) => {
         }
       }
     } catch (error) {
-      console.error(`Error ${action}ing price request:`, error);
+      toast.error(error.response?.data?.message || `Could not ${action} request`);
     }
   };
 
@@ -195,11 +201,12 @@ const Request = ({ token }) => {
                 </button>
                 <button
                   onClick={() => {
-                    const hasPrices = (request.items || []).some(
-                      (item) => item?.productId && prices[`${request._id}-${item.productId._id}`]
+                    // The server needs a price above 0 for every product.
+                    const hasPrices = (request.items || []).every(
+                      (item) => !item?.productId || prices[`${request._id}-${item.productId._id}`] > 0
                     );
                     if (!hasPrices) {
-                      alert("Please set prices for at least one product before approving.");
+                      alert("Please set a price for every product before approving.");
                       return;
                     }
                     if (window.confirm("Approve this price request with the set prices?")) {

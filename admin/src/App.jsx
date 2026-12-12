@@ -141,7 +141,7 @@ const App = () => {
                   <Route path="/list" element={<List token={token} />} />
                   <Route path="/edit/:id" element={<Edit token={token} />} />
                   <Route path="/orders" element={<Orders token={token} />} />
-                  <Route path="/chats" element={<Chat token={token} isAdmin={true} />} />
+                  <Route path="/chats" element={<Chat token={token} />} />
                   <Route path="/request" element={<Request token={token} />} />
                   <Route path="/contact" element={<Contact token={token} />} />
                   <Route path="/categories" element={<Categories token={token} />} />

@@ -5,6 +5,8 @@ import { BinIcon } from "../utils/icons.jsx";
 import Title from "../components/Title";
 import axios from "axios";
 import { toast } from "react-toastify";
+import { productImage } from "../utils/image";
+import { toItem, track } from "../utils/analytics";
 
 const PLACEHOLDER_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect fill="#e7e5e4" width="160" height="160"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#a8a29e" font-size="14" font-family="system-ui">No image</text></svg>');
 
@@ -80,10 +82,23 @@ const Cart = () => {
       { items },
       { headers: { token } }
     );
+    if (response.data?.success) {
+      // A price request is our main conversion before checkout.
+      track("generate_lead", {
+        lead_type: "price_request",
+        items: items.map((i) => toItem(products.find((p) => p._id === i.productId) || { _id: i.productId }, i)),
+      });
+    }
     return response.data;
   };
 
   const handleRequestToAdmin = async () => {
+    if (!token) {
+      // Guests used to get only an error toast here.
+      toast.info("Please log in to request prices");
+      navigate("/login");
+      return;
+    }
     const items = cartData.map((item) => ({
       productId: item._id,
       quantity: item.quantity,
@@ -288,9 +303,9 @@ const Cart = () => {
                   {activeRequest === request._id && (
                     <div className="border-t border-stone-100 px-4 sm:px-5 py-4 bg-stone-50/50">
                       <div className="space-y-3">
-                        {request.items.map((item) => (
+                        {request.items.map((item, idx) => (
                           <div
-                            key={`${item.productId._id}-${item.size}`}
+                            key={`${item.productId?._id ?? "deleted"}-${item.size}-${idx}`}
                             className="flex justify-between gap-4 text-sm"
                           >
                             <div className="min-w-0">
@@ -363,8 +378,10 @@ const Cart = () => {
                       className="w-full sm:w-28 flex-shrink-0 aspect-square sm:aspect-auto sm:h-28 rounded-xl overflow-hidden bg-stone-100 block focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:ring-offset-2"
                     >
                       <img
-                        src={imgSrc}
+                        src={productImage(imgSrc, "thumb")}
                         alt={name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                         onError={(e) => { e.target.onerror = null; e.target.src = PLACEHOLDER_IMG; }}
                       />

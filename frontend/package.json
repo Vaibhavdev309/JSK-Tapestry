@@ -11,16 +11,11 @@
     "update-browserslist": "npx update-browserslist-db@latest"
   },
   "dependencies": {
-    "@headlessui/react": "^2.2.0",
-    "@heroicons/react": "^2.2.0",
     "@react-oauth/google": "^0.12.1",
     "axios": "^1.7.9",
-    "framer-motion": "^12.0.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-feather": "^2.0.10",
     "react-icons": "^5.4.0",
-    "react-lazy-load-image-component": "^1.6.3",
     "react-router-dom": "^7.1.1",
     "react-toastify": "^11.0.2",
     "socket.io-client": "^4.8.1"

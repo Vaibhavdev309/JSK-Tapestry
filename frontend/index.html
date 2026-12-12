@@ -1,23 +1,93 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="JSK Handloom – Authentic handloom tapestries and wall hangings. Divine, festive, and nature-inspired designs. Handcrafted in India, delivered to your door." />
     <title>JSK Handloom | Handloom Tapestries &amp; Wall Hangings</title>
+    <meta name="description" content="JSK Handloom – authentic handloom tapestries and wall hangings from Varanasi. Divine, festive and nature-inspired designs, handcrafted in India and delivered across India." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://krishnatapestry.com/" />
 
-    <!-- Google Analytics 4 -->
+    <!-- Icons (the triangle mark from the Jai Sri Krishna Handloom House logo) -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#d97706" />
+
+    <!-- Link previews on WhatsApp, Facebook, Instagram, LinkedIn, X.
+         These crawlers don't run JavaScript, so every shared link shows this. -->
+    <meta property="og:site_name" content="JSK Handloom" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://krishnatapestry.com/" />
+    <meta property="og:title" content="JSK Handloom | Handloom Tapestries &amp; Wall Hangings" />
+    <meta property="og:description" content="Authentic handloom tapestries and wall hangings from Varanasi – divine, festive and nature-inspired designs, delivered across India." />
+    <meta property="og:image" content="https://krishnatapestry.com/images/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A Ganesh ji handloom tapestry framed on a wall above a puja table with diya and marigolds" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="JSK Handloom | Handloom Tapestries &amp; Wall Hangings" />
+    <meta name="twitter:description" content="Authentic handloom tapestries and wall hangings from Varanasi – divine, festive and nature-inspired designs, delivered across India." />
+    <meta name="twitter:image" content="https://krishnatapestry.com/images/og-image.jpg" />
+
+    <!-- Start loading the hero image early (it is the largest thing on the home page) -->
+    <link rel="preload" as="image" type="image/webp" href="/images/hero_home_800.webp"
+          imagesrcset="/images/hero_home_800.webp 800w, /images/hero_home.webp 1600w" imagesizes="100vw" fetchpriority="high" />
+
+    <!-- Business details for Google (name, logo, address, contact) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Store",
+            "@id": "https://krishnatapestry.com/#store",
+            "name": "JSK Handloom",
+            "alternateName": "Jai Sri Krishna Handloom House",
+            "url": "https://krishnatapestry.com/",
+            "logo": "https://krishnatapestry.com/images/logo.png",
+            "image": "https://krishnatapestry.com/images/og-image.jpg",
+            "description": "Handloom tapestries and wall hangings handcrafted in Varanasi and delivered across India.",
+            "email": "jsk.handloom@gmail.com",
+            "telephone": "+91-9305058581",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "Bhawanipur Shivpur",
+              "addressLocality": "Varanasi",
+              "addressRegion": "Uttar Pradesh",
+              "postalCode": "221003",
+              "addressCountry": "IN"
+            },
+            "areaServed": "IN",
+            "currenciesAccepted": "INR",
+            "paymentAccepted": "Cash, UPI, Credit Card, Debit Card, Net Banking"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://krishnatapestry.com/#website",
+            "name": "JSK Handloom",
+            "url": "https://krishnatapestry.com/",
+            "publisher": { "@id": "https://krishnatapestry.com/#store" }
+          }
+        ]
+      }
+    </script>
+
+    <!-- Google Analytics 4. Page views are sent by the app on every route change
+         (src/components/RouteMeta.jsx), so the automatic one is turned off here. -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-4R5JRM183Z"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       window.gtag = gtag;
       gtag('js', new Date());
-      gtag('config', 'G-4R5JRM183Z');
+      gtag('config', 'G-4R5JRM183Z', { send_page_view: false });
     </script>
   </head>
   <body>
+    <noscript>JSK Handloom – handloom tapestries and wall hangings from Varanasi. Please enable JavaScript to shop.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
